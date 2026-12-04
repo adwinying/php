@@ -14,33 +14,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fetch and process PHP CLI tarballs
+      - name: Find versions whose upstream archives differ from released assets
         id: filter-versions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "Fetching tarball list from static-php.dev JSON API..."
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[].assets[] | [.name, .digest // ""] | @tsv' > released.tsv
+          declare -A released
+          while IFS=$'\t' read -r name digest; do
+            released[$name]=$digest
+          done < released.tsv
 
-          # Fetch the JSON data and filter for PHP CLI tarballs
-          curl -sS "https://dl.static-php.dev/static-php-cli/bulk/?format=json" | \
-          # Use jq to filter and process JSON data
-          jq -r '
-            .[] | 
-            select(.is_dir == false and (.name | test("php-[0-9]+\\.[0-9]+\\.[0-9]+-cli-.+\\.tar\\.gz"))) |
-            {
-              name: .name,
-              version: (.name | capture("php-(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)-cli-") | .version),
-              last_modified: .last_modified
-            } |
-            # Check if last modified date is within 2 days
-            select(
-              ((.last_modified | strptime("%Y-%m-%d %H:%M:%S") | mktime) > (now - (2 * 24 * 60 * 60)))
-            ) |
-            .version
-          ' | \
-          # Sort unique versions and remove duplicates
-          sort -u > php_versions.txt
+          # A missing asset or a sha256 mismatch (upstream rebuild) both trigger a release.
+          # Archives published before v3 have no .sha256, but upstream archives are immutable,
+          # so their presence is enough.
+          .github/scripts/upstream-archives.sh | while IFS=$'\t' read -r version url asset; do
+            if sidecar=$(curl -fsL "$url.sha256"); then
+              [ "${released[$asset]:-}" = "sha256:${sidecar%% *}" ] || echo "$version"
+            else
+              [ -n "${released[$asset]+set}" ] || echo "$version"
+            fi
+          done | sort -uV > php_versions.txt
 
           if [ -s php_versions.txt ]; then
-            echo "New PHP versions:"
+            echo "PHP versions to release:"
             cat php_versions.txt
 
             # Convert to JSON array for matrix strategy

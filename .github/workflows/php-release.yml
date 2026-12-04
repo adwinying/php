@@ -18,54 +18,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Fetch PHP CLI tarballs for version ${{ inputs.version }}
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${{ inputs.version }}"
-          echo "Fetching tarballs for PHP version: $VERSION"
-
-          # Create directory for downloads
           mkdir -p downloads
 
-          # Fetch file listings using JSON API and find matching tarballs
-          curl -sS "https://dl.static-php.dev/static-php-cli/bulk/?format=json" | \
-            jq -r ".[] | select(.name | test(\"php-${VERSION}-cli\")) | .full_path" \
-            >> matching_filepaths.txt
-
-          curl -sS "https://dl.static-php.dev/static-php-cli/windows/spc-max/?format=json" | \
-            jq -r ".[] | select(.name | test(\"php-${VERSION}-cli\")) | .full_path" \
-            >> matching_filepaths.txt
-
-          # exit if matching_filepaths.txt is empty
-          if [ ! -s matching_filepaths.txt ]; then
-            echo "Error: No matching file paths found"
+          .github/scripts/upstream-archives.sh | awk -F'\t' -v version="$VERSION" '$1 == version' > archives.tsv
+          if [ ! -s archives.tsv ]; then
+            echo "Error: No upstream archives found for PHP $VERSION"
             exit 1
           fi
 
-          echo "Found matching file paths:"
-          cat matching_filepaths.txt
-
-          # Download and rename each file
-          while read -r filepath; do
-            filename=$(basename "$filepath")
-            echo "Downloading: $filename"
-            curl -L -o "downloads/$filename" "https://dl.static-php.dev$filepath"
-
-            # Extract architecture and file extension for both .tar.gz and .zip files
-            if [[ "$filename" =~ php-${VERSION}-cli-(.+)\.tar\.gz$ ]]; then
-              arch="${BASH_REMATCH[1]}"
-              fileext="tar.gz"
-            elif [[ "$filename" =~ php-${VERSION}-cli-(.+)\.zip$ ]]; then
-              arch="${BASH_REMATCH[1]}"
-              fileext="zip"
-            else
-              echo "Error: Could not extract arch/file extension from $filename"
-              exit 1
-            fi
-
-            # Rename file to new format
-            new_filename="php-${VERSION}-${arch}.${fileext}"
-            mv "downloads/$filename" "downloads/$new_filename"
-            echo "Renamed to: $new_filename"
-          done < matching_filepaths.txt
+          while IFS=$'\t' read -r _ url asset; do
+            echo "Downloading: $url -> $asset"
+            curl -fsSL -o "downloads/$asset" "$url"
+          done < archives.tsv
 
           echo "Final files in downloads directory:"
           ls -la downloads/
@@ -86,5 +54,5 @@ jobs:
             Changelog: [What's changed in v${{ inputs.version }}?](https://www.php.net/ChangeLog-${{ env.VERSION_MAJOR }}.php#${{ inputs.version }})
 
             Sources:
-              * https://dl.static-php.dev/static-php-cli/bulk/
-              * https://dl.static-php.dev/static-php-cli/windows/spc-max/
+              * https://dl.static-php.dev/v3/php-bin/bulk/
+              * https://dl.static-php.dev/v3/php-bin/spc-max/
