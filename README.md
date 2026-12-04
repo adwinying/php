@@ -4,7 +4,7 @@ Fetches PHP binaries from [crazywhalecc/static-php-cli](https://github.com/crazy
 
 ## What's in the box?
 
-This repo uses [crazywhalecc/static-php-cli](https://github.com/crazywhalecc/static-php-cli?tab=readme-ov-file#direct-download) [bulk](https://dl.static-php.dev/static-php-cli/bulk/) variant for macOS and Linux, and [spc-max](https://dl.static-php.dev/static-php-cli/windows/spc-max/) variant for Windows to ensure max compatibility.
+This repo uses [crazywhalecc/static-php-cli](https://github.com/crazywhalecc/static-php-cli?tab=readme-ov-file#direct-download) [bulk](https://dl.static-php.dev/v3/php-bin/bulk/) variant for macOS and Linux, and [spc-max](https://dl.static-php.dev/v3/php-bin/spc-max/) variant for Windows to ensure max compatibility.
 
 ## Usage
 
